@@ -27,17 +27,33 @@ const supportsColor = process.stdout.isTTY ?? false;
 const green = (s: string) => supportsColor ? `\x1b[32m${s}\x1b[0m` : s;
 const red = (s: string) => supportsColor ? `\x1b[31m${s}\x1b[0m` : s;
 
+// The docs site refuses requests that come too fast (429): wait longer each time
+const WAITS_S = [5, 15, 30, 60];
+
 async function download(url: string): Promise<Buffer> {
   console.log(`Downloading ${url}...`);
-  const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
-  return Buffer.from(await res.arrayBuffer());
+  for (const wait of [...WAITS_S, 0]) {
+    let problem: string;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      await res.body?.cancel();
+      problem = `${url}: ${res.status} ${res.statusText}`;
+      if (res.status < 500 && res.status !== 429) break;
+    } catch (err) {
+      problem = `${url}: ${err}`;
+    }
+    console.log(wait ? `${problem}. Trying again in ${wait} s` : problem);
+    await new Promise((done) => setTimeout(done, wait * 1000));
+  }
+  throw new Error(`Could not download ${url}`);
 }
 
 async function generateIndex(version: string): Promise<boolean> {
   const base = `https://docs.godotengine.org/en/${version}`;
   try {
-    const [js, inventory] = await Promise.all([download(`${base}/searchindex.js`), download(`${base}/objects.inv`)]);
+    const js = await download(`${base}/searchindex.js`);
+    const inventory = await download(`${base}/objects.inv`);
     // objects.inv: four lines of text, then zlib data
     let start = 0;
     for (let i = 0; i < 4; i++) start = inventory.indexOf('\n', start) + 1;
@@ -97,13 +113,15 @@ Examples:
 
   console.log(`Generating indexes for: ${versions.join(', ')}\n`);
 
-  const results = await Promise.allSettled(versions.map((v) => generateIndex(v)));
+  // One after the other, to stay below the limit of the docs site
+  const results: boolean[] = [];
+  for (const v of versions) results.push(await generateIndex(v));
 
   const succeeded: string[] = [];
   const failed: string[] = [];
 
   results.forEach((result, i) => {
-    if (result.status === 'fulfilled' && result.value) {
+    if (result) {
       succeeded.push(versions[i]);
     } else {
       failed.push(versions[i]);
