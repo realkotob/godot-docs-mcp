@@ -16,7 +16,7 @@ This document provides coding guidelines and operational instructions for agents
 src/
 ├── index.ts          # Main entry point, MyMCP agent class, fetch handler
 ├── utils.ts          # Search and docs retrieval logic
-└── indexes/         # Search index JSON files (stable/, latest/, 4.6/, 4.5/, 4.4/, 4.3/)
+└── indexes/         # Search index JSON files (stable/, latest/, 4.8/, 4.7/, 4.6/, 4.5/, 4.4/, 4.3/)
 tests/
 └── *.test.ts        # Vitest tests with Cloudflare Workers pool
 ```

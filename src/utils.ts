@@ -3,7 +3,7 @@ import MiniSearch, { type Options as MiniSearchOptions } from 'minisearch';
 import TurndownService from 'turndown';
 import { gfm } from '@joplin/turndown-plugin-gfm';
 
-export const SUPPORTED_VERSIONS = ['stable', 'latest', '4.6', '4.5', '4.4', '4.3'] as const;
+export const SUPPORTED_VERSIONS = ['stable', 'latest', '4.8', '4.7', '4.6', '4.5', '4.4', '4.3'] as const;
 export type Version = (typeof SUPPORTED_VERSIONS)[number];
 
 type SearchIndexItem = {
@@ -41,6 +41,8 @@ const miniSearches = new Map<Version, MiniSearch<SearchIndexItem>>();
 const indexLoaders: Record<Version, () => Promise<{ default: SearchIndexItem[] }>> = {
   stable: () => import('./indexes/stable/searchindex.js.json'),
   latest: () => import('./indexes/latest/searchindex.js.json'),
+  '4.8': () => import('./indexes/4.8/searchindex.js.json'),
+  '4.7': () => import('./indexes/4.7/searchindex.js.json'),
   '4.6': () => import('./indexes/4.6/searchindex.js.json'),
   '4.5': () => import('./indexes/4.5/searchindex.js.json'),
   '4.4': () => import('./indexes/4.4/searchindex.js.json'),

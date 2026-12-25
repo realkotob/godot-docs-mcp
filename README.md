@@ -7,15 +7,15 @@
 > [!WARNING]
 > Due to the popularity of this project, a rate limit of 15 requests per 60 second has been added. If you want to avoid that, [create a free Cloudflare account yourself and deploy this project](#deploy-to-cloudflare).
 
-Look up documentation in Godot using fuzz search. Supports `stable`, `latest`, `4.6`, `4.5`, `4.4`, and `4.3` versions. The default version is "stable".
+Look up documentation in Godot using fuzz search. Supports `stable`, `latest`, `4.8`, `4.7`, `4.6`, `4.5`, `4.4`, and `4.3` versions. The default version is "stable".
 
 ## Tools
 
-**search_docs** `(searchTerm: string, version: "stable" | "latest" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
+**search_docs** `(searchTerm: string, version: "stable" | "latest" | "4.8" | "4.7" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
 
 > Search the Godot docs by term. Will return URLs to the documentation for each matching term. The resulting URLs will need to have their page content fetched to see the documentation.
 
-**get_docs_page_for_term** `(searchTerm: string, version: "stable" | "latest" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
+**get_docs_page_for_term** `(searchTerm: string, version: "stable" | "latest" | "4.8" | "4.7" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
 
 > Get the Godot docs content by term. Will return the full documentation page for the first matching result.
 
