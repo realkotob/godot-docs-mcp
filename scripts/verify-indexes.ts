@@ -15,8 +15,7 @@ const found: string[] = [];
 const missing: string[] = [];
 
 for (const version of SUPPORTED_VERSIONS) {
-  const indexFile = resolve(INDEXES_DIR, version, 'searchindex.js.json');
-  if (existsSync(indexFile)) {
+  if (['pages.json', 'members.json'].every((file) => existsSync(resolve(INDEXES_DIR, version, file)))) {
     found.push(version);
   } else {
     missing.push(version);

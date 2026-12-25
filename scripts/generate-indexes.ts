@@ -1,12 +1,10 @@
 /**
  * generate-indexes.ts
  *
- * Downloads Godot documentation search indexes from docs.godotengine.org and
- * converts them into JSON files used by the MCP server's search tools.
- *
- * Each version's searchindex.js (a JSONP-style file wrapped in `Search.setIndex(...)`)
- * is downloaded, unwrapped, and its `docnames` array is transformed into a flat JSON
- * array of {id, name, category, url} objects stored at src/indexes/<version>/searchindex.js.json.
+ * Downloads the search index and the object inventory of each supported version from
+ * docs.godotengine.org and writes two compact lists to src/indexes/<version>/:
+ * pages.json (every page with its title) and members.json (every class member).
+ * A run over all versions also removes the folders of versions that are no longer supported.
  *
  * Usage:
  *   npm run generate-indexes              # generate all supported versions
@@ -15,10 +13,12 @@
  *   npm run generate-indexes -- --help    # show this help message
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { SUPPORTED_VERSIONS } from '../src/versions';
+import { parseInventory, parseSearchIndex } from './parse-docs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const INDEXES_DIR = resolve(__dirname, '..', 'src', 'indexes');
@@ -27,59 +27,34 @@ const supportsColor = process.stdout.isTTY ?? false;
 const green = (s: string) => supportsColor ? `\x1b[32m${s}\x1b[0m` : s;
 const red = (s: string) => supportsColor ? `\x1b[31m${s}\x1b[0m` : s;
 
-type SearchIndexItem = {
-  id: number;
-  name: string;
-  category: string;
-  url: string;
-};
-
-function parseSearchIndex(js: string): SearchIndexItem[] {
-  // Strip the `Search.setIndex(` prefix and `)` suffix
-  const jsonStr = js.replace(/^Search\.setIndex\(/, '').replace(/\)$/, '');
-  const data = JSON.parse(jsonStr);
-
-  const docnames: string[] = data.docnames;
-
-  return docnames.map((name, id) => ({
-    id,
-    name,
-    category: name.split('/')[0],
-    url: `/${name}.html`,
-  }));
+async function download(url: string): Promise<Buffer> {
+  console.log(`Downloading ${url}...`);
+  const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+  return Buffer.from(await res.arrayBuffer());
 }
 
 async function generateIndex(version: string): Promise<boolean> {
-  const url = `https://docs.godotengine.org/en/${version}/searchindex.js`;
-  const dir = resolve(INDEXES_DIR, version);
+  const base = `https://docs.godotengine.org/en/${version}`;
+  try {
+    const [js, inventory] = await Promise.all([download(`${base}/searchindex.js`), download(`${base}/objects.inv`)]);
+    // objects.inv: four lines of text, then zlib data
+    let start = 0;
+    for (let i = 0; i < 4; i++) start = inventory.indexOf('\n', start) + 1;
+    const pages = parseSearchIndex(js.toString('utf8'));
+    const members = parseInventory(inflateSync(inventory.subarray(start)).toString('utf8'), pages);
 
-  console.log(`[${version}] Downloading ${url}...`);
-
-  const res = await fetch(url);
-
-  if (!res.ok) {
-    console.error(red(`[${version}] Failed to download: ${res.status} ${res.statusText}`));
+    const dir = resolve(INDEXES_DIR, version);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, 'pages.json'), JSON.stringify(pages));
+    writeFileSync(resolve(dir, 'members.json'), JSON.stringify(members));
+    console.log(`[${version}] ${pages.length} pages, ${Object.keys(members).length} classes`);
+    return true;
+  } catch (err) {
+    console.error(red(`[${version}] ${err instanceof Error ? err.message : err}`));
     return false;
   }
-
-  const js = await res.text();
-
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
-
-  // Save the raw .js file
-  const jsPath = resolve(dir, 'searchindex.js');
-  writeFileSync(jsPath, js);
-  console.log(`[${version}] Saved ${jsPath}`);
-
-  // Parse and save the .json file
-  const items = parseSearchIndex(js);
-  const jsonPath = resolve(dir, 'searchindex.js.json');
-  writeFileSync(jsonPath, JSON.stringify(items, null, 2));
-  console.log(`[${version}] Generated ${jsonPath} (${items.length} entries)`);
-
-  return true;
 }
 
 async function main() {
@@ -109,6 +84,15 @@ Examples:
     console.error(red(`Unknown version(s): ${invalid.join(', ')}`));
     console.error(red(`Supported versions: ${SUPPORTED_VERSIONS.join(', ')}`));
     process.exit(1);
+  }
+
+  if (args.length === 0 && existsSync(INDEXES_DIR)) {
+    for (const entry of readdirSync(INDEXES_DIR, { withFileTypes: true })) {
+      if (entry.isDirectory() && !(SUPPORTED_VERSIONS as readonly string[]).includes(entry.name)) {
+        rmSync(resolve(INDEXES_DIR, entry.name), { recursive: true, force: true });
+        console.log(`Removed the lists of ${entry.name}`);
+      }
+    }
   }
 
   console.log(`Generating indexes for: ${versions.join(', ')}\n`);
