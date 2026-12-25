@@ -261,6 +261,18 @@ describe('rate limit', () => {
     expect(text).toContain('with an API key');
   });
 
+  it.each([
+    [`Bearer ${KEY}`, 'accepted'],
+    ['Bearer wrong', 'none'],
+  ])('says whether it knows a key (%s)', async (authorization, answer) => {
+    const response = await worker.fetch(
+      new Request('https://x/mcp', { headers: { authorization } }),
+      { MCP_API_KEY: KEY } as never,
+      null as never,
+    );
+    expect(response.headers.get('X-Api-Key')).toBe(answer);
+  });
+
   it('allows 15 without a key and 120 with one', () => {
     const limits = [
       ...config.matchAll(

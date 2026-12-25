@@ -8,6 +8,7 @@
  *   npm run setup-key                        server, then this computer
  *   npm run setup-key -- <url>               the same, with another server address
  *   npm run setup-key -- --local-only        second computer: asks for the key, leaves the server alone
+ *   npm run setup-key -- --switch-account sign in to another Cloudflare account first
  *   npm run setup-key -- --dry-run           only says what would happen
  *
  * A second computer needs the same key: copy it from ~/.claude.json of the first one, because
@@ -108,12 +109,31 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
+/** Asks the server itself whether it knows the key: the only proof that it went to the right Cloudflare account */
+async function serverKnows(url: string, key: string, seconds: number) {
+  const end = Date.now() + seconds * 1000;
+  do {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${key}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    if (res?.headers.get('x-api-key') === 'accepted') return true;
+    await new Promise((done) => setTimeout(done, 2000));
+  } while (Date.now() < end);
+  return false;
+}
+
+const OTHER_ACCOUNT =
+  'You are probably signed in to another Cloudflare account than the one the server runs in. ' +
+  'Sign out at dash.cloudflare.com, then run: npm run setup-key -- --switch-account';
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const localOnly = args.includes('--local-only');
   const unknown = args.filter(
-    (a) => a.startsWith('-') && a !== '--dry-run' && a !== '--local-only',
+    (a) => a.startsWith('-') &&
+      !['--dry-run', '--local-only', '--switch-account'].includes(a),
   );
   if (unknown.length)
     throw new Error(`Unknown option: ${unknown.join(' ')}. Nothing changed.`);
@@ -162,6 +182,7 @@ async function main() {
     if (!/^[\w-]{32,}$/.test(key))
       throw new Error('That does not look like a key. Nothing changed.');
   } else {
+    if (args.includes('--switch-account')) wrangler(['logout']);
     const who = wrangler(['whoami'], { capture: true });
     if (
       who.status !== 0 ||
@@ -170,12 +191,23 @@ async function main() {
       if (wrangler(['login']).status !== 0)
         throw new Error('Could not log in to Cloudflare. Nothing changed.');
     }
+    // `secret put` would create a new, empty Worker if there is none
+    if (wrangler(['secret', 'list'], { capture: true }).status !== 0) {
+      throw new Error(`There is no such server in this Cloudflare account. Nothing changed. ${OTHER_ACCOUNT}`);
+    }
     key = randomBytes(32).toString('base64url');
     if (wrangler(['secret', 'put', SECRET], { input: key }).status !== 0) {
       throw new Error(
         'The server did not take the key, so this computer was not changed. Fix the message above and run it again.',
       );
     }
+  }
+
+  console.log('Asking the server whether it knows the key ...');
+  if (!(await serverKnows(url, key, 40))) {
+    throw new Error(
+      `${url} does not know this key, so this computer was not changed. ${localOnly ? 'Check that you copied the whole key.' : OTHER_ACCOUNT}`,
+    );
   }
 
   try {

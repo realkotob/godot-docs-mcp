@@ -60,11 +60,12 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/mcp') {
+      const keyed = await apiKeyId(request, env.MCP_API_KEY);
       if (request.method === 'GET' && !request.headers.get('accept')?.includes('text/event-stream')) {
-        return new Response('OK', { status: 200 });
+        // setup-key asks here whether the server knows the new key
+        return new Response('OK', { headers: { 'X-Api-Key': keyed ? 'accepted' : 'none' } });
       }
 
-      const keyed = await apiKeyId(request, env.MCP_API_KEY);
       const limiter = keyed && env.MCP_RATE_LIMITER_KEYED ? env.MCP_RATE_LIMITER_KEYED : env.MCP_RATE_LIMITER;
       const { success } = await limiter.limit({ key: keyed ?? (request.headers.get('cf-connecting-ip') || 'unknown') });
 
