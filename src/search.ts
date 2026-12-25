@@ -36,13 +36,12 @@ const STOPWORDS = new Set(
   ),
 );
 
-/** Keeps version numbers such as 4.8 whole */
-const tokenize = (text: string) =>
-  text
-    .toLowerCase()
-    .split(/[^a-z0-9.@]+/)
-    .map((word) => word.replace(/^\.+|\.+$/g, ''))
-    .filter(Boolean);
+/** Words and numbers; version numbers such as 4.8 stay whole */
+const tokenize = (text: string): string[] =>
+  text.toLowerCase().match(/\d+(?:\.\d+)+|[a-z0-9@]+/g) ?? [];
+
+/** Numbers must be exact; names such as Node3D may be started or misspelt */
+const isNumber = (word: string) => /^[\d.]+$/.test(word);
 
 const normalize = (text: string) =>
   text.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -83,8 +82,8 @@ async function buildIndex(version: Version): Promise<Index> {
       boost: { title: 3 },
       boostDocument: (id) =>
         pages[id as number].category === 'classes' ? 1.2 : 1,
-      prefix: (term) => term.length > 2 && !/\d/.test(term),
-      fuzzy: (term) => (/\d/.test(term) ? false : 0.2),
+      prefix: (term) => term.length > 2 && !isNumber(term),
+      fuzzy: (term) => (isNumber(term) ? false : 0.2),
     },
   });
   text.addAll(pages);
@@ -251,14 +250,19 @@ export async function findHits(term: string, version: Version): Promise<Hit[]> {
     joined !== plain && index.classes.has(joined)
       ? (index.byName.get(joined) ?? [])
       : [];
+  const parts = splitMember(term, index);
+  const members = parts ? await findMembers(version, parts[1], parts[0]) : [];
+  // A class without that member of its own (it may inherit it): show the class
+  const owner =
+    parts?.[0] && !members.length
+      ? (index.byName.get(parts[0].toLowerCase()) ?? [])
+      : [];
   const named = [
-    ...new Set([...(index.byName.get(plain) ?? []), ...spaced]),
+    ...new Set([...(index.byName.get(plain) ?? []), ...spaced, ...owner]),
   ].sort(
     (a, b) =>
       Number(b.category === 'classes') - Number(a.category === 'classes'),
   );
-  const parts = splitMember(term, index);
-  const members = parts ? await findMembers(version, parts[1], parts[0]) : [];
   // Something that can only be code: no need for pages that merely share a word with it
   const isCode = /[_@.(]|::/.test(term) && !/\s/.test(term.trim());
   const pages =

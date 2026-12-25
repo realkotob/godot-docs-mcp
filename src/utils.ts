@@ -37,8 +37,8 @@ export const searchDocs = async (searchTerm: string, version: Version = 'stable'
   }
 };
 
-/** Pages of up to 16 million characters in all; a parsed page is added when first needed */
-const pageCache = new AgeCache<{ article: string; parsed?: ParsedPage }>(16_000_000);
+/** Articles of up to 8 million characters in all; a parsed page, added when first needed, roughly doubles that */
+const pageCache = new AgeCache<{ article: string; parsed?: ParsedPage }>(8_000_000);
 
 async function loadPage(url: string) {
   let page = pageCache.get(url);

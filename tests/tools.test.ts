@@ -60,6 +60,18 @@ describe('titles', () => {
     );
   });
 
+  it('shows the class for a member it only inherits', async () => {
+    expect((await search('CharacterBody3D.position'))[0]).toContain(
+      '/classes/class_characterbody3d.html',
+    );
+  });
+
+  it('forgives a typo in a class name with a number', async () => {
+    expect((await search('CharcterBody3D')).join('\n')).toContain(
+      '/classes/class_characterbody3d.html',
+    );
+  });
+
   it('knows a class written as two words', async () => {
     expect((await search('area 3d', '4.6'))[0]).toContain(
       '/en/4.6/classes/class_area3d.html',

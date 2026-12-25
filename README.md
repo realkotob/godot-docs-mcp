@@ -149,7 +149,7 @@ This is the easiest way to keep your server up-to-date. When you push to your re
    - **Compatibility Flags:** Add `nodejs_compat`.
 6. Go to **Settings** > **Bindings** and ensure the following are configured (Wrangler usually handles this, but verify in the dashboard):
    - **Durable Object:** Name: `MCP_OBJECT`, Class: `MyMCP`.
-   - **Rate Limiter:** Name: `MCP_RATE_LIMITER`, ID: `1001`.
+   - **Rate Limiters:** `MCP_RATE_LIMITER`, ID `1001`, and `MCP_RATE_LIMITER_KEYED`, ID `1002`.
 
 ### Weekly refresh
 

@@ -107,7 +107,10 @@ export function articleOf(html: string): string {
   const start = html.indexOf('<div role="main"');
   if (start < 0) return html;
   const end = html.indexOf('<footer', start);
-  return html.slice(start, end < 0 ? undefined : end);
+  // A real copy: a slice would keep the whole page in memory while it is cached
+  return new TextDecoder().decode(
+    new TextEncoder().encode(html.slice(start, end < 0 ? undefined : end)),
+  );
 }
 
 function load(article: string): { doc: Doc; main: El | null } {
