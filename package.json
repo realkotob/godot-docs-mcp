@@ -8,6 +8,7 @@
   "scripts": {
     "update-versions": "tsx scripts/update-versions.ts",
     "generate-indexes": "tsx scripts/generate-indexes.ts",
+    "setup-key": "tsx scripts/setup-key.ts",
     "build": "tsx scripts/patch-config.ts && npm run generate-indexes && tsx scripts/verify-indexes.ts",
     "dev": "wrangler dev",
     "dev:inspect": "NODE_OPTIONS='--inspect' wrangler dev",

@@ -43,8 +43,20 @@ export class MyMCP extends McpAgent {
   }
 }
 
+type Env = Cloudflare.Env & { MCP_API_KEY?: string };
+
+/** A name for the API key the caller sent, if it is the right one. Compares digests in constant time. */
+async function apiKeyId(request: Request, secret: string | undefined): Promise<string | null> {
+  const sent = /^Bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (!secret || !sent) return null;
+  const digest = (text: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  const [a, b] = await Promise.all([digest(sent), digest(secret)]);
+  if (!crypto.subtle.timingSafeEqual(a, b)) return null;
+  return `key:${Array.from(new Uint8Array(b).slice(0, 8), (byte) => byte.toString(16)).join('')}`;
+}
+
 export default {
-  async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);
 
     if (url.pathname === '/mcp') {
@@ -52,11 +64,16 @@ export default {
         return new Response('OK', { status: 200 });
       }
 
-      const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-      const { success } = await env.MCP_RATE_LIMITER.limit({ key: ip });
+      const keyed = await apiKeyId(request, env.MCP_API_KEY);
+      const limiter = keyed && env.MCP_RATE_LIMITER_KEYED ? env.MCP_RATE_LIMITER_KEYED : env.MCP_RATE_LIMITER;
+      const { success } = await limiter.limit({ key: keyed ?? (request.headers.get('cf-connecting-ip') || 'unknown') });
 
       if (!success) {
-        return new Response('Rate limited', { status: 429 });
+        const which = keyed ? 'with an API key' : 'without an API key';
+        return new Response(`Rate limited: the limit ${which} is used up. Wait 60 seconds.`, {
+          status: 429,
+          headers: { 'Retry-After': '60' },
+        });
       }
 
       return MyMCP.serve('/mcp').fetch(request, env, ctx);

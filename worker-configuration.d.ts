@@ -8,6 +8,7 @@ declare namespace Cloudflare {
 	}
 	interface Env {
 		MCP_RATE_LIMITER: RateLimit;
+		MCP_RATE_LIMITER_KEYED: RateLimit;
 		MCP_OBJECT: DurableObjectNamespace<import("./src/index").MyMCP>;
 	}
 }

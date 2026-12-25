@@ -26,6 +26,15 @@
         "limit": 15,
         "period": 60
       }
+    },
+    // For callers who send the API key (secret MCP_API_KEY), counted per key
+    {
+      "name": "MCP_RATE_LIMITER_KEYED",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
     }
   ],
   "placement": {
