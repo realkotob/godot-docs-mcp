@@ -151,6 +151,12 @@ This is the easiest way to keep your server up-to-date. When you push to your re
    - **Durable Object:** Name: `MCP_OBJECT`, Class: `MyMCP`.
    - **Rate Limiter:** Name: `MCP_RATE_LIMITER`, ID: `1001`.
 
+### Weekly refresh
+
+`.github/workflows/refresh-docs.yml` downloads the current search lists every Monday, also for `stable` and `latest`. If they have changed, it commits a new fingerprint (`indexes.sha256`) to `production`, and Cloudflare rebuilds the server. To start it by hand: **Actions** > **Refresh docs** > **Run workflow**, or `gh workflow run refresh-docs.yml`.
+
+The file must be on the default branch (`main`), because GitHub runs scheduled jobs only from there. New Godot versions are added by hand in `src/utils.ts` (`SUPPORTED_VERSIONS` and `indexLoaders`).
+
 ### Option 2: Manual CLI Deployment (Wrangler)
 
 If you prefer deploying from your local machine:
