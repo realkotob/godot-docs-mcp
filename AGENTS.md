@@ -14,11 +14,15 @@ This document provides coding guidelines and operational instructions for agents
 
 ```
 src/
-├── index.ts          # Main entry point, MyMCP agent class, fetch handler
-├── utils.ts          # Search and docs retrieval logic
-└── indexes/         # Search index JSON files (stable/, latest/, and one per version in versions.ts)
-tests/
-└── *.test.ts        # Vitest tests with Cloudflare Workers pool
+├── index.ts      # Entry point, rate limit and API key, the MCP tools
+├── utils.ts      # The two tools
+├── search.ts     # Pages by title, members by name
+├── page.ts       # Docs HTML -> lean Markdown
+├── fetch.ts      # Fetch with time limit and retry, cache with age and size limit
+├── versions.ts   # Written by scripts/update-versions.ts
+└── indexes/      # Generated, not in git: <version>/pages.json and members.json
+scripts/          # generate-indexes, update-versions, setup-key, deploy
+tests/            # Vitest in the Workers pool; tools.test.ts needs the network
 ```
 
 ## MCP Server Configuration
@@ -72,7 +76,7 @@ npm run lint:fix       # biome lint --fix
 npm test              # Run all tests (vitest)
 npm test -- --run     # Run tests once (not watch mode)
 npm test -- --run -t "test name"    # Run single test by name
-npm test -- --run tests/search_docs.test.ts  # Run single test file
+npm test -- --run tests/tools.test.ts  # Run single test file
 ```
 
 ## Code Style
@@ -158,8 +162,8 @@ describe('feature name', () => {
 ### Running Tests
 
 - All tests: `npm test -- --run`
-- Single test file: `npm test -- --run tests/search_docs.test.ts`
-- Single test by name: `npm test -- --run -t "responds with results"`
+- Single test file: `npm test -- --run tests/tools.test.ts`
+- Single test by name: `npm test -- --run -t "returns only the member"`
 - Tests run against the Cloudflare Workers runtime via `@cloudflare/vitest-pool-workers`
 
 ## Git Conventions
@@ -193,34 +197,13 @@ Use conventional commits (seen in git history):
    );
    ```
 
-### Adding a New Search Index Version
+### Versions
 
-1. Create folder: `src/indexes/<version>/`
-2. Download searchindex.js from Godot docs
-3. Convert to JSON (see README.md for commands)
-4. Add version to `supportedVersions` array in `src/index.ts`
-5. Add version to `Version` type in `src/utils.ts`
+`stable`, `latest` and the newest three numbered ones. The rule is in `scripts/pick-versions.ts`; `npm run update-versions` writes `src/versions.ts`, then `npm run generate-indexes`. The weekly workflow does both.
 
-### Rate Limiting Configuration
+### Rate Limiting
 
-The project includes rate limiting configured in `wrangler.jsonc`:
-
-```jsonc
-"ratelimits": [
-  {
-    "name": "MCP_RATE_LIMITER",
-    "namespace_id": "1001",
-    "simple": {
-      "limit": 30,
-      "period": 60
-    }
-  }
-]
-```
-
-- Default: 30 requests per 60 seconds
-- To adjust: Edit `wrangler.jsonc` and redeploy
-- To disable: Remove the `ratelimits` array from `wrangler.jsonc`
+`wrangler.jsonc` has two limiters: 15 per 60 s per IP, and 120 per 60 s for the key in the Worker secret `MCP_API_KEY`. The repository is public: never put a key in code, tests or logs.
 
 ### Working with Durable Objects
 

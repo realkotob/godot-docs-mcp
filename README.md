@@ -5,19 +5,19 @@
 *This project is [hosted on Cloudflare using their Agents framework](https://developers.cloudflare.com/agents/)*
 
 > [!WARNING]
-> Due to the popularity of this project, a rate limit of 15 requests per 60 second has been added. If you want to avoid that, [create a free Cloudflare account yourself and deploy this project](#deploy-to-cloudflare).
+> Without an API key the server answers 15 requests per 60 seconds from one IP address. With the key of the deployment it answers 120, see [API key](#api-key-for-the-higher-limit).
 
-Look up documentation in Godot using fuzz search. Supports `stable`, `latest` and every version from `4.3` on; new ones are added automatically (see [Weekly refresh](#weekly-refresh)). The default version is "stable".
+Look up documentation in Godot: pages by title or name, and class members by name. Supports `stable`, `latest` and the newest three numbered versions; a new one replaces the oldest (see [Weekly refresh](#weekly-refresh)). The default version is "stable".
 
 ## Tools
 
-**search_docs** `(searchTerm: string, version: "stable" | "latest" | "4.8" | ... | "4.3" = "stable")`
+**search_docs** `(searchTerm, version = "stable")`
 
-> Search the Godot docs by term. Will return URLs to the documentation for each matching term. The resulting URLs will need to have their page content fetched to see the documentation.
+> At most 10 matches, one `Title - URL` per line, and how many more there are. Finds page titles (`how to export for web`), classes, and members (`move_and_slide`, `Node3D.position`, `@export_range`, `body_entered`) with the anchor of each.
 
-**get_docs_page_for_term** `(searchTerm: string, version: "stable" | "latest" | "4.8" | ... | "4.3" = "stable")`
+**get_docs_page_for_term** `(searchTerm, version = "stable", section?, page?)`
 
-> Get the Godot docs content by term. Will return the full documentation page for the first matching result.
+> The term can also be a docs URL or path. For a member it returns that member's description only, also for an inherited one. Otherwise it returns the table of contents of the page; `section` returns sections, `page` reads on in long ones. The text is lean Markdown: links inside the docs are plain text.
 
 ## Configure the MCP server
 
@@ -66,12 +66,12 @@ Use `mcp-remote` as a bridge (requires Node.js):
 
 The docs site uses a frontend search tool to handle the docs search. There is a file called `searchindex.js` in the docs site that contains an index of all the pages (URLs and titles, not content) on the site.
 
-This project takes advantage of that in the following ways:
+From those files this project makes two compact lists per version:
 
-- downloads each of those `searchindex.js` files for each version of the docs
-- converts the `searchindex.js` to a `searchindex.js.json` that is just json we need
-- indexes that new json using [lucaong/minisearch](https://github.com/lucaong/minisearch)
-- when a docs page is requested, the URL for the page is converted from HTML to markdown
+- `pages.json`, from `searchindex.js`: every page with its title, searched with [lucaong/minisearch](https://github.com/lucaong/minisearch)
+- `members.json`, from `objects.inv`: every class member, found by its exact name
+
+Pages are fetched when asked for, turned into Markdown and kept for up to 6 hours.
 
 ## Local development
 
@@ -116,7 +116,7 @@ You can also use https://www.mcpplayground.io/ to look at the tools in the live 
 
 ### Generating the docs
 
-Download and generate search indexes for all supported versions:
+Download and generate the lists for all supported versions:
 
 ```sh
 npm run generate-indexes
@@ -153,9 +153,9 @@ This is the easiest way to keep your server up-to-date. When you push to your re
 
 ### Weekly refresh
 
-`.github/workflows/refresh-docs.yml` downloads the current search lists every Monday, also for `stable` and `latest`. It also adds new Godot versions to `src/versions.ts` as soon as they appear on docs.godotengine.org. If anything has changed and the server still builds, it commits that and a new fingerprint (`indexes.sha256`) to `production`, and Cloudflare rebuilds the server. To start it by hand: **Actions** > **Refresh docs** > **Run workflow**, or `gh workflow run refresh-docs.yml`.
+`.github/workflows/refresh-docs.yml` runs every Monday. It updates the versions in `src/versions.ts` (stable, latest, newest three), downloads the current lists, checks them and tries a build. If anything has changed it commits `src/versions.ts` and a new fingerprint (`indexes.sha256`) to `production`, and Cloudflare rebuilds the server. A failing step leaves `production` as it was. To start it by hand: **Actions** > **Refresh docs** > **Run workflow**, or `gh workflow run refresh-docs.yml`.
 
-The file must be on the default branch (`main`), because GitHub runs scheduled jobs only from there. To add a new version right away: `npm run update-versions`.
+The file must be on the default branch (`main`), because GitHub runs scheduled jobs only from there. To update the versions right away: `npm run update-versions`.
 
 ### Option 2: Manual CLI Deployment (Wrangler)
 
@@ -194,38 +194,18 @@ After deployment (via either method), update your MCP config with your worker UR
 }
 ```
 
-### Adjusting the Rate Limit
+## API key for the higher limit
 
-The default rate limit is **15 requests per 60 seconds**.
+Callers who send `Authorization: Bearer <key>` with the key stored in the Worker secret `MCP_API_KEY` get 120 requests per 60 seconds, counted per key. Without a key, with a wrong one, or with no secret set, the limit is 15 per IP address.
 
-#### Option 1: Using Cloudflare Environment Variables (Recommended)
+After the server is deployed, run this yourself:
 
-This method allows you to adjust the rate limit directly in the Cloudflare Dashboard without modifying the code.
-
-1.  In the [Cloudflare Dashboard](https://dash.cloudflare.com/), select your Worker.
-2.  Go to **Settings** > **Variables** > **Environment Variables**.
-3.  Add the following variables as **Text**:
-    *   `RATE_LIMIT`: e.g., `100` (Number of requests)
-    *   `RATE_PERIOD`: e.g., `60` (Time period in seconds)
-4.  The next time your Worker is built/deployed, it will automatically use these values.
-
-#### Option 2: Hardcoding in `wrangler.jsonc`
-
-Alternatively, you can edit the values directly in `wrangler.jsonc`:
-
-**Increase the limit:**
-```jsonc
-"ratelimits": [
-  {
-    "name": "MCP_RATE_LIMITER",
-    "namespace_id": "1001",
-    "simple": {
-      "limit": 1000,
-      "period": 60
-    }
-  }
-]
+```sh
+npm run setup-key -- https://godot-docs-mcp.YOUR-SUBDOMAIN.workers.dev/mcp
 ```
 
-**Disable rate limiting entirely:**
-Remove the entire `ratelimits` array from `wrangler.jsonc`.
+It makes a random key, stores it as the secret (with `wrangler login` if needed), and writes it into your user settings of Claude Code (`~/.claude.json`, backup beside it). The address can be left out if `godot-docs` is already set up there. Running it again replaces the key. `-- --dry-run` changes nothing. On a second computer use `-- --local-only <url>` and paste the key of the first one.
+
+## Adjusting the Rate Limit
+
+The limits are in `wrangler.jsonc` under `ratelimits`: `MCP_RATE_LIMITER` (15, without a key) and `MCP_RATE_LIMITER_KEYED` (120, with the key). Deploy after changing them. The build variables `RATE_LIMIT` and `RATE_PERIOD`, if set in Cloudflare, override the limit without a key.
