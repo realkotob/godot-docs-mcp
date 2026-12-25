@@ -5,7 +5,7 @@
 *This project is [hosted on Cloudflare using their Agents framework](https://developers.cloudflare.com/agents/)*
 
 > [!WARNING]
-> Without an API key the server answers 15 requests per 60 seconds from one IP address. With the key of the deployment it answers 120, see [API key](#api-key-for-the-higher-limit).
+> This deployment answers only with its API key (300 requests per 60 seconds), see [API key](#api-key).
 
 Look up documentation in Godot: pages by title or name, and class members by name. Supports `stable`, `latest` and the newest three numbered versions; a new one replaces the oldest (see [Weekly refresh](#weekly-refresh)). The default version is "stable".
 
@@ -149,7 +149,7 @@ This is the easiest way to keep your server up-to-date. When you push to your re
    - **Compatibility Flags:** Add `nodejs_compat`.
 6. Go to **Settings** > **Bindings** and ensure the following are configured (Wrangler usually handles this, but verify in the dashboard):
    - **Durable Object:** Name: `MCP_OBJECT`, Class: `MyMCP`.
-   - **Rate Limiters:** `MCP_RATE_LIMITER`, ID `1001`, and `MCP_RATE_LIMITER_KEYED`, ID `1002`.
+   - **Rate Limiter:** `MCP_RATE_LIMITER`, ID `1001`.
 
 ### Weekly refresh
 
@@ -188,24 +188,24 @@ After deployment (via either method), update your MCP config with your worker UR
   "mcpServers": {
     "godot-docs": {
       "type": "http",
-      "url": "https://godot-docs-mcp.YOUR-SUBDOMAIN.workers.dev/mcp"
+      "url": "https://YOUR-ADDRESS/mcp"
     }
   }
 }
 ```
 
-## API key for the higher limit
+## API key
 
-Callers who send `Authorization: Bearer <key>` with the key stored in the Worker secret `MCP_API_KEY` get 120 requests per 60 seconds, counted per key. Without a key, with a wrong one, or with no secret set, the limit is 15 per IP address.
+Every request needs the header `Authorization: Bearer <key>` with the key stored in the Worker secret `MCP_API_KEY`. Without it, with a wrong one, or with no secret set, the server answers 401. The limit is 300 requests per 60 seconds, counted per key.
 
 After the server is deployed, run this yourself:
 
 ```sh
-npm run setup-key -- https://godot-docs-mcp.YOUR-SUBDOMAIN.workers.dev/mcp
+npm run setup-key -- https://YOUR-ADDRESS/mcp
 ```
 
 It makes a random key, stores it as the secret (with `wrangler login` if needed), and writes it into your user settings of Claude Code (`~/.claude.json`, backup beside it). The address can be left out if `godot-docs` is already set up there. Running it again replaces the key. `-- --dry-run` changes nothing. On a second computer use `-- --local-only <url>` and paste the key of the first one.
 
 ## Adjusting the Rate Limit
 
-The limits are in `wrangler.jsonc` under `ratelimits`: `MCP_RATE_LIMITER` (15, without a key) and `MCP_RATE_LIMITER_KEYED` (120, with the key). Deploy after changing them. The build variables `RATE_LIMIT` and `RATE_PERIOD`, if set in Cloudflare, override the limit without a key.
+The limit is in `wrangler.jsonc` under `ratelimits`; the address is there under `routes` (put your own domain there, or remove `routes` and `workers_dev` to use workers.dev). Deploy after changing them. The build variables `RATE_LIMIT` and `RATE_PERIOD` override the limit.

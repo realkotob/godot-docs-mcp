@@ -1,8 +1,9 @@
 /**
- * setup-key.ts: gives this computer the higher rate limit. Run it yourself, in your own terminal.
+ * setup-key.ts: gives this computer access to the server. Run it yourself, in your own terminal.
  *
  * Makes a random key, stores it as the Worker secret MCP_API_KEY, then writes it into the user
- * settings of Claude Code (all projects) as a header of the "godot-docs" server.
+ * settings of Claude Code (all projects) as a header of the "godot-docs" server, and into those of
+ * Codex and Gemini if they have a "godot-docs" server. Without the key the server answers nothing.
  * Running it again replaces the key. The key is never printed or passed as an argument.
  *
  *   npm run setup-key                        server, then this computer
@@ -62,6 +63,47 @@ function writeConfig(url: string, key: string) {
   renameSync(temporary, target);
 }
 
+const CODEX = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml');
+const GEMINI = join(homedir(), '.gemini', 'settings.json');
+
+/** Writes a new file beside the old one, readable only by you, then swaps them. Keeps a backup. */
+function replaceFile(file: string, text: string) {
+  const target = realpathSync(file);
+  copyFileSync(target, `${target}.before-setup-key`);
+  chmodSync(`${target}.before-setup-key`, 0o600);
+  const temporary = `${target}.new-${process.pid}`;
+  writeFileSync(temporary, text, { mode: 0o600 });
+  renameSync(temporary, target);
+}
+
+/** Codex and Gemini, if they are installed and already know the server. Other entries stay as they are. */
+function writeOthers(url: string, key: string) {
+  const authorization = `Bearer ${key}`;
+  if (existsSync(CODEX)) {
+    const lines = readFileSync(CODEX, 'utf8').split('\n');
+    const start = lines.findIndex((line) => line.trim() === `[mcp_servers.${NAME}]`);
+    if (start >= 0) {
+      let end = lines.findIndex((line, i) => i > start && line.trim().startsWith('['));
+      if (end < 0) end = lines.length;
+      const rest = lines.slice(start + 1, end).filter((line) => !/^\s*(url|http_headers)\s*=/.test(line));
+      const entry = [`url = "${url}"`, `http_headers = { Authorization = "${authorization}" }`];
+      lines.splice(start + 1, end - start - 1, ...entry, ...rest);
+      replaceFile(CODEX, lines.join('\n'));
+      console.log(`Codex: key written to ${CODEX}`);
+    }
+  }
+  if (existsSync(GEMINI)) {
+    const config: Config = JSON.parse(readFileSync(GEMINI, 'utf8'));
+    const entry = config.mcpServers?.[NAME];
+    if (entry) {
+      entry.url = url;
+      entry.headers = { Authorization: authorization };
+      replaceFile(GEMINI, `${JSON.stringify(config, null, 2)}\n`);
+      console.log(`Gemini: key written to ${GEMINI}`);
+    }
+  }
+}
+
 function wrangler(
   args: string[],
   options: { input?: string; capture?: boolean } = {},
@@ -117,7 +159,7 @@ async function serverKnows(url: string, key: string, seconds: number) {
       headers: { Authorization: `Bearer ${key}`, accept: 'application/json' },
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
-    if (res?.headers.get('x-api-key') === 'accepted') return true;
+    if (res?.ok) return true;
     await new Promise((done) => setTimeout(done, 2000));
   } while (Date.now() < end);
   return false;
@@ -217,9 +259,10 @@ async function main() {
       ? 'run it again'
       : 'run it again (that makes a new key for both)';
     throw new Error(
-      `Could not write ${CONFIG}: ${err}. This computer is unchanged and gets the normal limit; ${next}.`,
+      `Could not write ${CONFIG}: ${err}. This computer is unchanged; ${next}.`,
     );
   }
+  writeOthers(url, key);
   console.log(
     `Done. "${NAME}" in ${CONFIG} now sends the key. Restart Claude Code sessions to use it.`,
   );

@@ -18,21 +18,17 @@
       }
     ]
   },
+  // Only this address, no workers.dev
+  "routes": [{ "pattern": "godot-docs.mcp.realkotob.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Counted per API key; callers without the key are refused
   "ratelimits": [
     {
       "name": "MCP_RATE_LIMITER",
       "namespace_id": "1001",
       "simple": {
-        "limit": 15,
-        "period": 60
-      }
-    },
-    // For callers who send the API key (secret MCP_API_KEY), counted per key
-    {
-      "name": "MCP_RATE_LIMITER_KEYED",
-      "namespace_id": "1002",
-      "simple": {
-        "limit": 120,
+        "limit": 300,
         "period": 60
       }
     }

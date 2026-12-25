@@ -61,24 +61,30 @@ export default {
 
     if (url.pathname === '/mcp') {
       const keyed = await apiKeyId(request, env.MCP_API_KEY);
-      if (request.method === 'GET' && !request.headers.get('accept')?.includes('text/event-stream')) {
-        // setup-key asks here whether the server knows the new key
-        return new Response('OK', { headers: { 'X-Api-Key': keyed ? 'accepted' : 'none' } });
+      if (!keyed) {
+        const why = !env.MCP_API_KEY
+          ? 'This server has no API key yet. Its owner has to run: npm run setup-key'
+          : request.headers.has('authorization')
+            ? 'Wrong API key. Run npm run setup-key again, or check the Authorization header.'
+            : 'API key missing. Send the header "Authorization: Bearer <key>".';
+        return new Response(why, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
       }
 
-      const limiter = keyed && env.MCP_RATE_LIMITER_KEYED ? env.MCP_RATE_LIMITER_KEYED : env.MCP_RATE_LIMITER;
-      const { success } = await limiter.limit({ key: keyed ?? (request.headers.get('cf-connecting-ip') || 'unknown') });
+      // setup-key asks here whether the server knows the new key
+      if (request.method === 'GET' && !request.headers.get('accept')?.includes('text/event-stream')) {
+        return new Response('OK', { status: 200 });
+      }
 
+      const { success } = await env.MCP_RATE_LIMITER.limit({ key: keyed });
       if (!success) {
-        const which = keyed ? 'with an API key' : 'without an API key';
-        return new Response(`Rate limited: the limit ${which} is used up. Wait 60 seconds.`, {
-          status: 429,
-          headers: { 'Retry-After': '60' },
-        });
+        return new Response('Rate limited. Wait 60 seconds.', { status: 429, headers: { 'Retry-After': '60' } });
       }
 
       return MyMCP.serve('/mcp').fetch(request, env, ctx);
     }
+
+    // Clients look here for a sign-in page after a 401. There is none, only the key.
+    if (url.pathname.startsWith('/.well-known/')) return new Response('Not found', { status: 404 });
 
     return Response.redirect(
       'https://github.com/james2doyle/godot-docs-mcp',

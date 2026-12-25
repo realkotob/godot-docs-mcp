@@ -215,73 +215,42 @@ describe('fetching a page', () => {
   });
 });
 
-describe('rate limit', () => {
+describe('API key', () => {
   const KEY = 'dummy-key-for-tests';
-  // Both limiters refuse, so nothing reaches the MCP server and the answer says which one was asked
-  const limiter = () => ({
-    limit: vi.fn(async (_: { key: string }) => ({ success: false })),
-  });
-  async function call(secret: string | undefined, authorization?: string) {
-    const env = {
-      MCP_API_KEY: secret,
-      MCP_RATE_LIMITER: limiter(),
-      MCP_RATE_LIMITER_KEYED: limiter(),
-    };
-    const headers: Record<string, string> = { 'cf-connecting-ip': '1.2.3.4' };
-    if (authorization) headers.authorization = authorization;
+  // The limiter refuses, so nothing reaches the MCP server
+  async function call(secret: string | undefined, authorization?: string, method = 'POST') {
+    const limit = vi.fn(async (_: { key: string }) => ({ success: false }));
+    const headers: Record<string, string> = authorization ? { authorization } : {};
     const response = await worker.fetch(
-      new Request('https://x/mcp', { method: 'POST', headers }),
-      env as never,
+      new Request('https://x/mcp', { method, headers }),
+      { MCP_API_KEY: secret, MCP_RATE_LIMITER: { limit } } as never,
       null as never,
     );
-    const keyed = env.MCP_RATE_LIMITER_KEYED.limit.mock.calls;
-    const open = env.MCP_RATE_LIMITER.limit.mock.calls;
-    return { response, keyed, open, text: await response.text() };
+    return { status: response.status, text: await response.text(), asked: limit.mock.calls };
   }
 
   it.each([
-    ['no key', KEY, undefined],
-    ['a wrong key', KEY, 'Bearer wrong'],
-    ['no secret on the server', undefined, `Bearer ${KEY}`],
-  ])('%s: the public limit, per IP', async (_, secret, authorization) => {
-    const { response, keyed, open, text } = await call(secret, authorization);
-    expect(keyed).toEqual([]);
-    expect(open).toEqual([[{ key: '1.2.3.4' }]]);
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('60');
-    expect(text).toContain('without an API key');
+    ['no key', KEY, undefined, 'API key missing'],
+    ['a wrong key', KEY, 'Bearer wrong', 'Wrong API key'],
+    ['no secret on the server', undefined, `Bearer ${KEY}`, 'no API key yet'],
+  ])('%s: refused', async (_, secret, authorization, message) => {
+    for (const method of ['POST', 'GET', 'DELETE']) {
+      const { status, text, asked } = await call(secret, authorization, method);
+      expect(status).toBe(401);
+      expect(text).toContain(message);
+      expect(asked).toEqual([]);
+    }
   });
 
-  it('the right key: the higher limit, per key', async () => {
-    const { keyed, open, text } = await call(KEY, `Bearer ${KEY}`);
-    expect(open).toEqual([]);
-    expect(keyed).toHaveLength(1);
-    expect(keyed[0][0].key).toMatch(/^key:/);
-    expect(keyed[0][0].key).not.toContain(KEY);
-    expect(text).toContain('with an API key');
+  it('the right key: let in, counted per key', async () => {
+    expect((await call(KEY, `Bearer ${KEY}`, 'GET')).status).toBe(200);
+    const { status, asked } = await call(KEY, `Bearer ${KEY}`);
+    expect(status).toBe(429);
+    expect(asked[0][0].key).toMatch(/^key:/);
+    expect(asked[0][0].key).not.toContain(KEY);
   });
 
-  it.each([
-    [`Bearer ${KEY}`, 'accepted'],
-    ['Bearer wrong', 'none'],
-  ])('says whether it knows a key (%s)', async (authorization, answer) => {
-    const response = await worker.fetch(
-      new Request('https://x/mcp', { headers: { authorization } }),
-      { MCP_API_KEY: KEY } as never,
-      null as never,
-    );
-    expect(response.headers.get('X-Api-Key')).toBe(answer);
-  });
-
-  it('allows 15 without a key and 120 with one', () => {
-    const limits = [
-      ...config.matchAll(
-        /"name": "(\w+)",\s*"namespace_id": "\d+",\s*"simple": \{\s*"limit": (\d+)/g,
-      ),
-    ];
-    expect(limits.map((m) => [m[1], Number(m[2])])).toEqual([
-      ['MCP_RATE_LIMITER', 15],
-      ['MCP_RATE_LIMITER_KEYED', 120],
-    ]);
+  it('allows 300 a minute', () => {
+    expect([...config.matchAll(/"limit": (\d+)/g)].map((m) => Number(m[1]))).toEqual([300]);
   });
 });

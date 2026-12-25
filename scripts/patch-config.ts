@@ -21,7 +21,6 @@ function patchConfig() {
   // but for a simple object update, JSON.parse often works if the file is clean.
   const config = JSON.parse(configContent.replace(/\/\/.*/g, '')); // Strip comments for parsing
 
-  // Only the limit for callers without an API key
   const open = config.ratelimits?.find((r: { name: string }) => r.name === 'MCP_RATE_LIMITER');
   if (open) {
     if (limit) {
