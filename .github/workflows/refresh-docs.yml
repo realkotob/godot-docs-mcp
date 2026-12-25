@@ -1,8 +1,9 @@
-# Keeps the search lists of the docs server up to date, also for "stable" and "latest".
-# Once a week it downloads the current page lists from docs.godotengine.org. If a list has changed, it commits
-# a new fingerprint (indexes.sha256) to `production`; Cloudflare builds and deploys every push to that branch.
+# Keeps the docs server up to date: its versions (stable, latest and the newest three) and their lists.
+# Once a week it asks which versions are published, downloads the current lists from docs.godotengine.org and
+# checks that they are whole and that the server builds. If anything has changed, it commits src/versions.ts and a
+# new fingerprint of the lists (indexes.sha256) to `production`; Cloudflare builds and deploys every push there.
+# Any failing step stops the run before the commit, so `production` stays as it was.
 # GitHub runs scheduled jobs only from the default branch, so this file has to be on `main`.
-# A new Godot version is added by hand: SUPPORTED_VERSIONS and indexLoaders in src/utils.ts on `production`.
 name: Refresh docs
 
 on:
@@ -14,6 +15,10 @@ permissions:
   contents: write
 
 concurrency: refresh-docs
+
+defaults:
+  run:
+    shell: bash # fails on a failing command anywhere in a pipe (-eo pipefail)
 
 jobs:
   refresh:
@@ -27,19 +32,29 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - id: versions
+        run: npm run update-versions
       - run: npm run generate-indexes
-      - name: Check that no list is broken or empty
+      - name: Check that no list is missing, broken or short
         run: |
-          for f in src/indexes/*/searchindex.js.json; do
-            n=$(jq length "$f"); echo "$f: $n pages"
-            [ "$n" -gt 1000 ] || { echo "::error::$f has only $n pages, nothing was changed"; exit 1; }
+          versions=$(sed -n "/SUPPORTED_VERSIONS = \[/,/\]/s/^  '\(.*\)',$/\1/p" src/versions.ts)
+          [ -n "$versions" ] || { echo "::error::no versions in src/versions.ts"; exit 1; }
+          for v in $versions; do
+            pages=$(jq length "src/indexes/$v/pages.json")
+            members=$(jq '[.[][] | split(" ")[]] | length' "src/indexes/$v/members.json")
+            echo "$v: $pages pages, $members class members"
+            [ "$pages" -gt 1000 ] && [ "$members" -gt 10000 ] || { echo "::error::the lists of $v are too short, nothing was changed"; exit 1; }
           done
-      - name: Commit the new fingerprint, if there is one
+      - name: Try to build the server
+        run: npx wrangler deploy --dry-run
+      - name: Commit the new versions and fingerprint, if there are any
+        env:
+          ADDED: ${{ steps.versions.outputs.added }}
         run: |
-          sha256sum src/indexes/*/searchindex.js.json > indexes.sha256
-          git add indexes.sha256
+          sha256sum src/indexes/*/*.json > indexes.sha256
+          git add src/versions.ts indexes.sha256
           if git diff --cached --quiet; then echo "No changes in the docs, no rebuild needed."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Refresh the Godot docs search lists"
+          git commit -m "Refresh the Godot docs search lists${ADDED:+ and add Godot $ADDED}"
           git push origin production
