@@ -7,15 +7,15 @@
 > [!WARNING]
 > Due to the popularity of this project, a rate limit of 15 requests per 60 second has been added. If you want to avoid that, [create a free Cloudflare account yourself and deploy this project](#deploy-to-cloudflare).
 
-Look up documentation in Godot using fuzz search. Supports `stable`, `latest`, `4.8`, `4.7`, `4.6`, `4.5`, `4.4`, and `4.3` versions. The default version is "stable".
+Look up documentation in Godot using fuzz search. Supports `stable`, `latest` and every version from `4.3` on; new ones are added automatically (see [Weekly refresh](#weekly-refresh)). The default version is "stable".
 
 ## Tools
 
-**search_docs** `(searchTerm: string, version: "stable" | "latest" | "4.8" | "4.7" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
+**search_docs** `(searchTerm: string, version: "stable" | "latest" | "4.8" | ... | "4.3" = "stable")`
 
 > Search the Godot docs by term. Will return URLs to the documentation for each matching term. The resulting URLs will need to have their page content fetched to see the documentation.
 
-**get_docs_page_for_term** `(searchTerm: string, version: "stable" | "latest" | "4.8" | "4.7" | "4.6" | "4.5" | "4.4" | "4.3" = "stable")`
+**get_docs_page_for_term** `(searchTerm: string, version: "stable" | "latest" | "4.8" | ... | "4.3" = "stable")`
 
 > Get the Godot docs content by term. Will return the full documentation page for the first matching result.
 
@@ -153,9 +153,9 @@ This is the easiest way to keep your server up-to-date. When you push to your re
 
 ### Weekly refresh
 
-`.github/workflows/refresh-docs.yml` downloads the current search lists every Monday, also for `stable` and `latest`. If they have changed, it commits a new fingerprint (`indexes.sha256`) to `production`, and Cloudflare rebuilds the server. To start it by hand: **Actions** > **Refresh docs** > **Run workflow**, or `gh workflow run refresh-docs.yml`.
+`.github/workflows/refresh-docs.yml` downloads the current search lists every Monday, also for `stable` and `latest`. It also adds new Godot versions to `src/versions.ts` as soon as they appear on docs.godotengine.org. If anything has changed and the server still builds, it commits that and a new fingerprint (`indexes.sha256`) to `production`, and Cloudflare rebuilds the server. To start it by hand: **Actions** > **Refresh docs** > **Run workflow**, or `gh workflow run refresh-docs.yml`.
 
-The file must be on the default branch (`main`), because GitHub runs scheduled jobs only from there. New Godot versions are added by hand in `src/utils.ts` (`SUPPORTED_VERSIONS` and `indexLoaders`).
+The file must be on the default branch (`main`), because GitHub runs scheduled jobs only from there. To add a new version right away: `npm run update-versions`.
 
 ### Option 2: Manual CLI Deployment (Wrangler)
 

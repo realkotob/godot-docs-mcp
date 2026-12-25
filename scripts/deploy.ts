@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUPPORTED_VERSIONS } from '../src/utils';
+import { SUPPORTED_VERSIONS } from '../src/versions';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 

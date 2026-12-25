@@ -2,9 +2,8 @@ import { createDocument } from '@mixmark-io/domino';
 import MiniSearch, { type Options as MiniSearchOptions } from 'minisearch';
 import TurndownService from 'turndown';
 import { gfm } from '@joplin/turndown-plugin-gfm';
+import { indexLoaders, type Version } from './versions';
 
-export const SUPPORTED_VERSIONS = ['stable', 'latest', '4.8', '4.7', '4.6', '4.5', '4.4', '4.3'] as const;
-export type Version = (typeof SUPPORTED_VERSIONS)[number];
 
 type SearchIndexItem = {
   id: number;
@@ -36,18 +35,6 @@ const PAGE_SIZE = 10_000;
 
 /** Bucket of miniseaches for each version */
 const miniSearches = new Map<Version, MiniSearch<SearchIndexItem>>();
-
-/** Explicit loaders for each version's search index to help the bundler */
-const indexLoaders: Record<Version, () => Promise<{ default: SearchIndexItem[] }>> = {
-  stable: () => import('./indexes/stable/searchindex.js.json'),
-  latest: () => import('./indexes/latest/searchindex.js.json'),
-  '4.8': () => import('./indexes/4.8/searchindex.js.json'),
-  '4.7': () => import('./indexes/4.7/searchindex.js.json'),
-  '4.6': () => import('./indexes/4.6/searchindex.js.json'),
-  '4.5': () => import('./indexes/4.5/searchindex.js.json'),
-  '4.4': () => import('./indexes/4.4/searchindex.js.json'),
-  '4.3': () => import('./indexes/4.3/searchindex.js.json'),
-};
 
 /** Parsed docs pages - avoids refetching and reparsing */
 const fetchedPages = new Map<string, ParsedPage>();

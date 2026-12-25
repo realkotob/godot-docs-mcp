@@ -2,7 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpAgent } from 'agents/mcp';
 import { z } from 'zod';
 import packageJson from '../package.json';
-import { getDocsPageForTerm, searchDocs, SUPPORTED_VERSIONS } from './utils';
+import { getDocsPageForTerm, searchDocs } from './utils';
+import { SUPPORTED_VERSIONS } from './versions';
 
 // Define our MCP agent with tools
 export class MyMCP extends McpAgent {

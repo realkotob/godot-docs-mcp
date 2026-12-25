@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUPPORTED_VERSIONS } from '../src/utils';
+import { SUPPORTED_VERSIONS } from '../src/versions';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const INDEXES_DIR = resolve(__dirname, '..', 'src', 'indexes');
