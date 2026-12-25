@@ -1,0 +1,45 @@
+# Keeps the search lists of the docs server up to date, also for "stable" and "latest".
+# Once a week it downloads the current page lists from docs.godotengine.org. If a list has changed, it commits
+# a new fingerprint (indexes.sha256) to `production`; Cloudflare builds and deploys every push to that branch.
+# GitHub runs scheduled jobs only from the default branch, so this file has to be on `main`.
+# A new Godot version is added by hand: SUPPORTED_VERSIONS and indexLoaders in src/utils.ts on `production`.
+name: Refresh docs
+
+on:
+  schedule:
+    - cron: '23 4 * * 1' # Mondays, 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: refresh-docs
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: production
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run generate-indexes
+      - name: Check that no list is broken or empty
+        run: |
+          for f in src/indexes/*/searchindex.js.json; do
+            n=$(jq length "$f"); echo "$f: $n pages"
+            [ "$n" -gt 1000 ] || { echo "::error::$f has only $n pages, nothing was changed"; exit 1; }
+          done
+      - name: Commit the new fingerprint, if there is one
+        run: |
+          sha256sum src/indexes/*/searchindex.js.json > indexes.sha256
+          git add indexes.sha256
+          if git diff --cached --quiet; then echo "No changes in the docs, no rebuild needed."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh the Godot docs search lists"
+          git push origin production
